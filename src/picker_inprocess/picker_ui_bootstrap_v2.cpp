@@ -371,7 +371,7 @@ HRESULT Prepare(const PulsePickerUiV2Config* input, pulse::ui::FolderPickerSpec&
         if (!pulse::picker_navigation::IsComputerPath(copied.path)) {
             if (save) {
                 std::wstring normalized;
-                if (!pulse::ui::NormalizeLocalSaveDirectory(copied.path, normalized))
+                if (!pulse::ui::NormalizeSaveDirectory(copied.path, normalized))
                     return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
                 copied.path = std::move(normalized);
             } else if (!UserFolderSyntax(copied.path, spec.native_options)) {
@@ -767,14 +767,20 @@ HRESULT ShowCore(PulsePickerUiV2Session id, const PulsePickerUiV2Config* input,
     LogOwnerContext(owner_guard, owner);
     if (owner_guard.Error()) { result->win32_error = owner_guard.Error(); return HRESULT_FROM_WIN32(owner_guard.Error()); }
     auto& env = session->environment;
-    pulse::app::RefreshPickerListPreferences(env.appearance, pulse::app::ReadUserPickerAppearanceReadOnly());
+    pulse::app::RefreshPickerShowPreferences(env.appearance, pulse::app::ReadUserPickerAppearanceReadOnly());
     pulse::app::ApplyPickerAppearanceToSpec(env.appearance, spec);
     struct TypographyScope {
         int scale = pulse::ui::typography::UiFontScalePercent();
+        std::wstring family = pulse::ui::typography::UiFontFamily();
         pulse::ui::typography::TextRenderMode mode = pulse::ui::typography::CurrentTextRenderMode();
-        ~TypographyScope() { pulse::ui::typography::SetUiFontScale(scale); pulse::ui::typography::SetTextRenderMode(mode); }
+        ~TypographyScope() {
+            pulse::ui::typography::SetUiFontScale(scale);
+            pulse::ui::typography::SetUiFontFamily(std::move(family));
+            pulse::ui::typography::SetTextRenderMode(mode);
+        }
     } typography;
     pulse::ui::typography::SetUiFontScale(env.appearance.ui_font_scale);
+    pulse::ui::typography::SetUiFontFamily(env.appearance.ui_font_family);
     pulse::ui::typography::SetTextRenderMode(static_cast<pulse::ui::typography::TextRenderMode>(env.appearance.text_render));
     auto appearance = env.appearance;
     if (requested_appearance & PULSE_PICKER_UI_V2_DARK) appearance.theme_mode = 2;
@@ -930,7 +936,7 @@ HRESULT WINAPI Navigate(PulsePickerUiV2Session id, uint64_t show, PulsePickerUiV
             return E_INVALIDARG;
         if (frame.local_save) {
             std::wstring normalized;
-            if (!pulse::ui::NormalizeLocalSaveDirectory(path, normalized)) return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+            if (!pulse::ui::NormalizeSaveDirectory(path, normalized)) return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
             path = std::move(normalized);
         }
         return pulse::ui::NavigatePickerFolder(frame.window, path);
